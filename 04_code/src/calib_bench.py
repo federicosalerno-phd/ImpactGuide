@@ -35,16 +35,16 @@ import sys
 
 import numpy as np
 
-PIVOT = np.array([-15.78907585, -77.98216248, 0.0])        # the arm's pivot (scene, mm), about z
+PIVOT = np.array([0.0, 0.0, 0.0])                           # the arm's pivot (scene, mm), about z
 REF_ARM = 35.866612529942785                                # the arm angle of REF_T_W_C (the first trial position)
-REF_T_W_C = np.array([[0.81042, 0.19652, -0.5519, 201.54981], [0.58585, -0.27206, 0.76339, -268.67637],
-                      [-0.00013, -0.942, -0.33561, 104.26263], [0.0, 0.0, 0.0, 1.0]])     # the phone, cradle at 0
+REF_T_W_C = np.array([[0.81042, 0.19652, -0.5519, 217.33889], [0.58585, -0.27206, 0.76339, -190.69421],
+                      [-0.00013, -0.942, -0.33561, 354.26263], [0.0, 0.0, 0.0, 1.0]])     # the phone, cradle at 0
 # The ball joint on the post (scene, mm): the bottom of its base on the adapter, the axis of the joint (azimuth,
 # elevation, degrees) and the ball's centre this far along it from the base's bottom; the back of the board this far
 # from the ball's centre along its neck (the stud's plate and a washer); the plate (its STL: x right, y up, z out of
 # the front, the back at z 0) with the drawing's top left corner at BOARD_ORIGIN, centred on the neck, its top along
 # the neck frame's -x
-JOINT = {"base": (0.0, 19.0, -33.5), "axis_deg": (-60.0, 35.0), "ball_mm": 26.0}
+JOINT = {"base": (15.78908, 96.98216, 216.5), "axis_deg": (-60.0, 35.0), "ball_mm": 26.0}
 _AZ, _EL = (np.radians(a) for a in JOINT["axis_deg"])
 BALL_CENTRE = np.array(JOINT["base"]) + JOINT["ball_mm"] * np.array([np.cos(_EL) * np.cos(_AZ),
                                                                      np.cos(_EL) * np.sin(_AZ), np.sin(_EL)])

@@ -3,7 +3,8 @@ trial for it, the marker's motion as the scanner measures it, and whether the sy
 made on the scene as it stands.
 
 Model. The bench scene (scene_path()) is the only source: nothing goes back to it. Once it has not been saved for
-QUIET_S seconds and differs from the scene of the model in use, Watcher copies it, and a Blender in the background
+QUIET_S seconds and differs from the scene of the model in use (or the model was made by another twin_export.py),
+Watcher copies it, and a Blender in the background
 (twin_export.py, at low priority) makes the model from the copy: CACHE/bench_<hash>.glb with its extras in
 bench_<hash>.json, and current.json says which one is in use, with its version number (one more at each new model),
 the fingerprint of what the phone sees (phone_print) and the scene it came from. The KEEP newest models stay.
@@ -154,12 +155,14 @@ class Watcher:
         seed: a cache whose newest model is taken when this one has none for the same scene (the app's own, for a
             simulation: no second export of the same scene).
         poses: where an export's scanner poses are written (SCANNER_POSES; None: nowhere).
+        exporter: what makes the models (EXPORTER): a model made by another version of it is made again.
     """
 
     def __init__(self, cache: Path | str = CACHE, scene: Path | str | None = None, blender: Path | None | bool = True,
                  quiet_s: float = QUIET_S, clock=time.time, export=None, seed: Path | str | None = None,
-                 poses: Path | str | None = SCANNER_POSES) -> None:
+                 poses: Path | str | None = SCANNER_POSES, exporter: Path | str = EXPORTER) -> None:
         self.cache = Path(cache)
+        self.exporter = Path(exporter)
         self.poses = Path(poses) if poses is not None else None
         self.scene = Path(scene) if scene is not None else scene_path()
         self.blender = blender_path() if blender is True else blender
@@ -182,6 +185,12 @@ class Watcher:
             return None
         return st.st_mtime, st.st_size
 
+    def exporter_digest(self) -> str:
+        try:
+            return hashlib.sha256(self.exporter.read_bytes()).hexdigest()[:12]
+        except OSError:
+            return ""
+
     def current(self) -> dict | None:
         """The model in use (current.json, with its files present), or None."""
         cur = read_json(self.cache / CURRENT)
@@ -198,14 +207,16 @@ class Watcher:
         return bool(self._export or (self.blender and Path(self.blender).exists()))
 
     def due(self) -> bool:
-        """Whether the scene should be exported now: it exists, differs from the scene of the model in use, has not
-        been saved for quiet_s and has not changed since the last look (a scene being saved is never copied)."""
+        """Whether the scene should be exported now: it exists, differs from the scene of the model in use (or the
+        model was made by another exporter), has not been saved for quiet_s and has not changed since the last look (a
+        scene being saved is never copied)."""
         st = self.stat()
         seen, self._seen = self._seen, st
         if st is None or self.running or not self.can_export():
             return False
         cur = self.current()
-        if cur and [cur.get("scene_mtime"), cur.get("scene_size")] == [st[0], st[1]]:
+        if cur and [cur.get("scene_mtime"), cur.get("scene_size"), cur.get("exporter")] \
+                == [st[0], st[1], self.exporter_digest()]:
             return False
         if self.clock() - st[0] < self.quiet_s or seen != st:
             return False
@@ -218,7 +229,7 @@ class Watcher:
         when the scene changed in nothing the model shows). Raises Busy when the scene was saved meanwhile."""
         with self._lock:
             self.running = True
-        st = self.stat()
+        st, exporter = self.stat(), self.exporter_digest()
         t0 = time.monotonic()
         work = Path(tempfile.mkdtemp(prefix="export_", dir=self._work_dir()))
         try:
@@ -231,7 +242,7 @@ class Watcher:
                 self._export(copy, out)
             else:
                 run_blender(self.blender, copy, out, started=lambda p: setattr(self, "_proc", p))
-            cur = self._adopt(out, st, time.monotonic() - t0)
+            cur = self._adopt(out, st, time.monotonic() - t0, exporter)
             self.last_error = ""
             return cur
         except Busy:
@@ -254,7 +265,7 @@ class Watcher:
         d.mkdir(parents=True, exist_ok=True)
         return d
 
-    def _adopt(self, out: Path, st: tuple[float, int], seconds: float) -> dict:
+    def _adopt(self, out: Path, st: tuple[float, int], seconds: float, exporter: str = "") -> dict:
         glb = (out / "bench.glb").read_bytes()
         info = read_json(out / "bench.json") or {}
         h = hashlib.sha256(glb).hexdigest()[:12]
@@ -269,7 +280,7 @@ class Watcher:
         same = bool(cur and cur.get("hash") == h)
         new = {"version": (cur or {}).get("version", 0) + (0 if same else 1), "hash": h, "model": f"{name}.glb",
                "info": f"{name}.json", "phone_print": info.get("phone_print", ""), "scene": str(self.scene),
-               "scene_mtime": st[0], "scene_size": st[1],
+               "scene_mtime": st[0], "scene_size": st[1], "exporter": exporter,
                "scene_saved": datetime.fromtimestamp(st[0]).astimezone().isoformat(timespec="seconds"),
                "exported": datetime.now().astimezone().isoformat(timespec="seconds"),
                "export_s": round(seconds, 1), "bytes": len(glb), "triangles": info.get("triangles")}
@@ -591,7 +602,9 @@ def selftest(work: Path | None = None) -> int:
                                                     "triangles": 12}), encoding="utf-8")
         made.append(body)
 
-    w = Watcher(work / "cache", scene, blender=None, clock=lambda: now[0], export=fake_export)
+    exporter = work / "exporter.py"
+    exporter.write_text("v1", encoding="utf-8")
+    w = Watcher(work / "cache", scene, blender=None, clock=lambda: now[0], export=fake_export, exporter=exporter)
     expect(not w.due() and not w.due(), "a scene saved just now: not exported")
     now[0] += QUIET_S - 1
     expect(not w.due(), f"{QUIET_S - 1:.0f} s after the save: not yet")
@@ -617,6 +630,10 @@ def selftest(work: Path | None = None) -> int:
     w.due()
     c3 = w.run()
     expect(c3["version"] == 2 and c3["model"] == c2["model"], "saved without a change: the same model, version 2")
+    exporter.write_text("v2", encoding="utf-8")
+    expect(w.due(), "the exporter changed, the scene not: exported again")
+    c4 = w.run()
+    expect(c4["exporter"] == w.exporter_digest() and not w.due(), "made by the new exporter: not exported again")
 
     def broken(copy, out):
         raise RuntimeError("no Blender")

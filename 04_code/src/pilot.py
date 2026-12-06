@@ -101,8 +101,8 @@ DENSITY = {"aluminium": 2.70, "steel": 7.85, "spring_steel": 7.85, "brass": 8.5,
 SWING = "pendulum_swing"
 TIP = "pendulum_tip"
 WASHER = "pendulum_mass_washer_l1"
-P1SQ = {"label": "marker_charuco__p1sq", "cap": "marker_strike_cap__p1sq", "holder": "hl_marker",
-        "spheres": [f"gt_sphere_marker_{i}__p1sq" for i in (1, 2, 3)]}
+P1SQ = {"label": "marker_charuco", "cap": "marker_strike_cap", "holder": "marker_plate",
+        "spheres": [f"gt_sphere_marker_{i}" for i in (1, 2, 3)]}
 BOARD_MM = 45.0                 # the printed squares: 5 x 9 mm (marker_pose.BOARD), inside the 50 mm label image
 STRIKE_TOL_MM = 1.0             # the scene's strike point within this of the pendulum's nose: it is the contact
 # share of the pendulum's energy that enters the marker, per direction (rigid impact, restitution 0.5, 152 g effective
@@ -198,7 +198,7 @@ def blender_model():
     sw = bpy.data.objects[SWING]
     Ms = np.array(sw.matrix_world, np.float64)
     pivot, axis = Ms[:3, 3].copy(), Ms[:3, 0] / np.linalg.norm(Ms[:3, 0])
-    cap_ob = bpy.data.objects.get(P1SQ["cap"]) or bpy.data.objects["marker_strike_cap"]
+    cap_ob = bpy.data.objects[P1SQ["cap"]]
     cco = mesh_of(cap_ob)[0]
     cap_c = cco.mean(0)                             # on the cap's axis (a solid of revolution)
     parts, unknown = [], []
@@ -356,7 +356,7 @@ def run_model(scene: Path | None = None, out: Path = PROTOCOL) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     trials.write_text_atomic(out / MODEL_JSON.name, json.dumps(model, indent=1) + "\n")
     if holder:
-        cap = {**stamp, "holder": "square P1 (marker_alt_p1sq_plate52)",
+        cap = {**stamp, "holder": "square P1 (marker_plate)",
                "frame": "M: ChArUco board, origin at the outer corner of the first square, x along the printed "
                         "columns, y along the rows, z into the board (mm)",
                "point": "strike_point_M: on the cap's axis at the height the pendulum's nose hits; the 3 mm rule "

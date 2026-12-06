@@ -69,6 +69,8 @@ const PARTS = {
     [/^light_/, 'Light stand', 'Supporto delle luci', "Support d'éclairage", 'Soporte de las luces', 'Leuchtenstativ', '灯架'],
     [/^mandible_boss/, 'Mandible star boss', 'Perno della stella sulla mandibola', "Bossage de l'étoile sur la mandibule", 'Saliente de la estrella en la mandíbula', 'Sternsockel am Unterkiefer', '下颌星形架凸台'],
     [/^mandible/, 'Mandible', 'Mandibola', 'Mandibule', 'Mandíbula', 'Unterkiefer', '下颌骨'],
+    [/^marker_link_a/, 'Holder A', 'Supporto A', 'Support A', 'Soporte A', 'Halter A', '支架 A'],
+    [/^marker_link_b/, 'Holder B', 'Supporto B', 'Support B', 'Soporte B', 'Halter B', '支架 B'],
     [/^marker_charuco/, 'ChArUco marker', 'Marker ChArUco', 'Marqueur ChArUco', 'Marcador ChArUco', 'ChArUco-Marker', 'ChArUco 标记'],
     [/^marker_holder/, 'Marker holder', 'Supporto del marker', 'Support du marqueur', 'Soporte del marcador', 'Markerhalter', '标记支架'],
     [/^marker_pins/, 'Marker pins', 'Perni del marker', 'Goupilles du marqueur', 'Pasadores del marcador', 'Markerstifte', '标记销钉'],

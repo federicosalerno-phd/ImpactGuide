@@ -16,11 +16,10 @@ The model. What moves is a node of its own, named so the page can move it:
                     what stays (the adapter on the post, the base and the ring of the joint), and
     calib_board     what turns with its ball (the ball, its stud, the board), taken from pose to pose by the matrices
                     of extras board_poses
-    marker          marker_motion and its children (board, holder, cap, marker spheres): moved by the impact
-    marker_a/_b     the A1 ball stud, the B1 balls: children of marker_motion shown only with their holder
-    holder_a/_b     the rest of A1, of B1, shown only with their holder
-    holder_a_arm    a1_arm, holder_b_plate b1_plate: they move with the marker
-    pendulum        pendulum_base and its frame, turned about the vertical for the direction of the impact
+    marker          marker_motion and its children (board, ball stem, cap, marker spheres): moved by the impact
+    marker_a/_b     parts of link A, of link B under marker_motion, shown only with their holder
+    holder_a/_b     the rest of link A, of link B (shaft, nut, tube on the splint), shown only with their holder
+    pendulum       pendulum_base and its frame, turned about the vertical for the direction of the impact
     pendulum_swing  its swinging part (a child of pendulum), turned about the axle for the hole
     drape           a drape of the synthetic dataset (synth/drapes/drape_00.npz), for the trials with one
     arm             sensor_arm_pivot with the phone and the scanner, turned about the vertical for the arm position
@@ -46,7 +45,7 @@ Look. Materials as the Principled BSDF has them (base colour, metallic, roughnes
 (direction, strength, colour, angle) and the world (the light it gives, the colour the camera sees) go in the extras,
 for the page to light the model as Blender does (the scene's view transform is Standard: no tone mapping).
 
-Fingerprint. Only what makes the phone's pictures: face, cap, marker, splint, A1 and B1, the spheres and their frames,
+Fingerprint. Only what makes the phone's pictures: face, cap, marker, splint, links A and B, the spheres and their frames,
 skull and mandible, the lamps and the light panels, the phone's lens and cameras, the arm positions (the scene's
 sensor_arm), the materials of all of these and the world. Not the cables, the hub, the wood, the profiles, the
 pendulum. Each object counts with its geometry after modifiers in world coordinates (to 1 um), its transform, its
@@ -77,7 +76,8 @@ SRC = Path(__file__).resolve().parent
 ROOT = SRC.parents[1]
 TARGETS = ROOT / "03_data" / "processed" / "targets" / "mandible_targets.csv"   # TRE targets (role "proposed")
 
-REDUCE = {"silicone_face": 180000, "surgical_cap": 110000, "splint": 110000, "skull": 70000}   # organic only
+REDUCE = {"silicone_face": 180000, "surgical_cap_rigid_right": 110000, "surgical_cap_rigid_left": 110000, "splint": 110000,
+          "skull": 70000}   # organic only
 SHAPE_VOLUME = 0.004    # a reduced mesh keeps its volume within this share...
 SHAPE_BOX_MM = 0.25     # ... and its box within this, else it is kept whole
 CABLE_RES = (1, 4)      # cables: bevel resolution (eight sides) and resolution along the curve, at most
@@ -87,20 +87,21 @@ MAX_VERTS = 65535       # vertices of one primitive: indices of 16 bits
 ZLIB_LEVEL = 6
 SKIP = ("face_screws", "tmp_cam", "marker_ghost", "lab_table", "synth_")     # never in the model (prefixes)
 SKIP_COLLS = ("print_tools",)       # never in the model: what is not the bench (the jigs for printing), and below
-HOLDERS = {"A": "a1_ball_stud", "B": "b1_kinematic_spring"}                  # collections of each holder
-WITH_MARKER = {"A": "a1_arm", "B": "b1_plate"}                              # moved with the marker
+HOLDERS = {"A": "marker_link_a", "B": "marker_link_b"}     # collections of each holder: what moves is under MARKER
 # the head on its post: the connector and all it carries, and the collections of the head; in its place, put on the
 # same post by the quick release, the ball joint of the calibration board (a collection the renders leave out) with
 # the board on its ball in one of its poses (calib_bench.POSES): the ball's pose is an empty of the scene. The page
 # shows the one or the other
-HEAD, HEAD_COLLS = "connector_skull", ("phantom", "silicone", "splint", "surgical_cap_soft", "ground_truth")
+HEAD, HEAD_COLLS = "connector_skull", ("phantom", "silicone", "splint", "surgical_cap_rigid", "ground_truth")
 BOARD_HOLDER, CALIB_BOARD = "board_holder", "calib_board"
 HOLDER_BALL = "board_holder_ball_pose"
 MARKER, PEND_BASE, PEND_SWING, ARM = "marker_motion", "pendulum_base", "pendulum_swing", "sensor_arm_pivot"
 BOARD, BALL, FACE, MANDIBLE = "marker_charuco", "a1_ball_stud", "silicone_face", "mandible"
+# BALL is the steel ball of the first joint A (older scenes); the printed joint A has its ball in the arm, the scene
+# property ball_centre gives its centre
 LENS, PHONE, PHONE_CAM, SCANNER_CAM = "smartphone_lens", "smartphone", "cam_phone_2", "cam_scanner_2"
 # what the phone sees (prefixes of object names), lamps and world aside
-PHONE_SEES = ("silicone_face", "surgical_cap", "marker_", "gt_sphere_", "gt_frame_", "splint", "a1_", "b1_", "skull",
+PHONE_SEES = ("silicone_face", "surgical_cap", "marker_", "gt_sphere_", "gt_frame_", "splint", "skull",
               "mandible", "smartphone_lens", "light_panel_", "cam_phone")
 NODE_PROPS = ("blend_type", "operation", "data_type", "interpolation", "projection", "extension", "distribution",
               "subsurface_method", "use_clamp", "clamp_type", "falloff_type")
@@ -290,10 +291,6 @@ def node_of(ob, coll_a, coll_b, coll_board=frozenset()):
         return "calib_board" if ob.name == CALIB_BOARD or under(ob, HOLDER_BALL) else "board_holder"
     if under(ob, MARKER):
         return "marker_a" if ob.name in coll_a else "marker_b" if ob.name in coll_b else "marker"
-    if under(ob, WITH_MARKER["A"]):
-        return "holder_a_arm"
-    if under(ob, WITH_MARKER["B"]):
-        return "holder_b_plate"
     if ob.name in coll_a:
         return "holder_a"
     if ob.name in coll_b:
@@ -316,7 +313,6 @@ PARTS = {   # what each node does in the page
     "calib_board": {"mount": "board", "moves": "ball"},
     "marker": {"moves": "marker"}, "marker_a": {"moves": "marker", "holder": "A"},
     "marker_b": {"moves": "marker", "holder": "B"}, "holder_a": {"holder": "A"}, "holder_b": {"holder": "B"},
-    "holder_a_arm": {"moves": "marker", "holder": "A"}, "holder_b_plate": {"moves": "marker", "holder": "B"},
     # direction: about the vertical of the world through the base (synth_twin.set_pendulum); hole: about the axle,
     # the swing's own x (rotation_euler.x = -angle); arm: about the pivot's own z (synth_twin.set_arm)
     "pendulum": {"turns": "direction", "axis": [0, 0, 1], "sign": -1, "frame": "world"},
@@ -640,7 +636,7 @@ def extras(frames):
         cams["scanner"] = {"node": "arm", "matrix": rows(A @ m, 6), "fov_y": round(fov, 3), "aspect": round(aspect, 4),
                            "source": SCANNER_CAM}
     ex["cameras"] = cams
-    for key in ("target", "centroid", "strike_point"):
+    for key in ("target", "centroid", "strike_point", "ball_centre"):
         if sc.get(key) is not None:
             ex[key] = [round(float(x), 4) for x in sc[key]]
     if BOARD in o:
@@ -1079,8 +1075,8 @@ def export(out):
         materials["drape"] = {"color": [*DRAPE_LINEAR, 1.0], "metallic": 0.0, "roughness": 0.8, "emission": [0.0] * 3,
                               "sheen": [0.3, 0.3, 0.3]}
         merged["drape"] = {"drape": (*drape, np.zeros(len(drape[2]), np.int32), ["drape"])}
-    order = ["bench", "head", "marker", "marker_a", "marker_b", "holder_a", "holder_a_arm", "holder_b",
-             "holder_b_plate", "pendulum", "pendulum_swing", "arm", "board_holder", "calib_board"] \
+    order = ["bench", "head", "marker", "marker_a", "marker_b", "holder_a", "holder_b", "pendulum", "pendulum_swing",
+             "arm", "board_holder", "calib_board"] \
         + sorted(pose_parts) \
         + (["drape"] if drape is not None else [])
     nodes = []
@@ -1183,11 +1179,14 @@ def selftest():
     splint = mesh("splint", mat_=green, loc=(0, -40, 0), subdiv=6)      # heavy, but not of REDUCE in the test
     motion = empty(MARKER, splint, (0, -10, 0))
     mesh(BOARD, motion, mat_=steel, loc=(0, -60, 0))
-    mesh("a1_ball_stud", motion, ca, steel, (0, -55, 5))
-    mesh("a1_arm", splint, ca, steel, (0, -45, 5))
-    mesh("a1_cup", splint, ca, steel, (0, -45, 8))
-    mesh("b1_balls", motion, cb, steel, (0, -55, -5))
-    mesh("b1_plate", splint, cb, green, (0, -45, -5))
+    mesh("marker_link_a_cup", motion, ca, steel, (0, -55, 5))
+    mesh("marker_link_a_shaft", splint, ca, steel, (0, -45, 5))
+    mesh("marker_link_b_balls", motion, cb, steel, (0, -55, -5))
+    mesh("marker_link_b_shaft", splint, cb, green, (0, -45, -5))
+    old = bpy.data.collections.new("link_old")      # a link of before, switched off: in no holder, not in the model
+    root.children.link(old)
+    old.hide_render = True
+    mesh("a_print_2_arm", splint, old, steel, (0, -45, 12))
     base = empty(PEND_BASE, None, (0, -80, -250))
     swing = empty(PEND_SWING, base, (0, -40, 590))
     mesh("pendulum_arm", swing, mat_=steel, loc=(0, -120, 100))
@@ -1269,8 +1268,7 @@ def selftest():
     ex = export(out)
     doc, binary = read_glb(out / "bench.glb")
     names = [n["name"] for n in doc["nodes"]]
-    want = {"bench", "marker", "marker_a", "marker_b", "holder_a", "holder_a_arm", "holder_b", "holder_b_plate",
-            "pendulum", "pendulum_swing", "arm"}
+    want = {"bench", "marker", "marker_a", "marker_b", "holder_a", "holder_b", "pendulum", "pendulum_swing", "arm"}
     expect(want <= set(names), f"model: the nodes the page moves ({sorted(names)})")
     pend = doc["nodes"][names.index("pendulum")]
     expect(pend.get("children") == [names.index("pendulum_swing")], "model: the swing is a child of the pendulum")
@@ -1278,8 +1276,9 @@ def selftest():
     prims = doc["meshes"][by["marker"]["mesh"]]["primitives"]
     expect(len(prims) == 1 and doc["materials"][prims[0]["material"]]["name"] == "steel",
            "model: the marker merged into one primitive of its one material")
-    expect("mesh" in by["holder_a"] and "mesh" in by["marker_a"] and "mesh" in by["holder_b_plate"],
-           "model: each holder's parts in their nodes")
+    shown = {o[0] for m in doc["meshes"] for pr in m["primitives"] for o in pr["extras"]["objects"]}
+    expect(all("mesh" in by[n] for n in ("holder_a", "marker_a", "holder_b", "marker_b"))
+           and "a_print_2_arm" not in shown, "model: each holder's parts in their nodes, the old link left out")
     ch = ex["reduced"].get(FACE, {})
     expect(ch.get("kept") and ch["tris"][1] <= 30000 < ch["tris"][0] and ch["volume"] <= SHAPE_VOLUME
            and ch["box_mm"] <= SHAPE_BOX_MM,
@@ -1331,6 +1330,9 @@ def selftest():
 def main(argv):
     args = argv[argv.index("--") + 1:] if "--" in argv else []
     cmd = args[0] if args else "print"
+    if cmd in ("export", "print"):
+        # the scene's animations (crank cycle, marker taken off and hit) start from the rest pose
+        bpy.context.scene.frame_set(bpy.context.scene.frame_start)
     if cmd == "export":
         ex = export(args[1])
         print(json.dumps({k: ex[k] for k in ("phone_print", "triangles", "vertices", "bytes", "export_s", "print_s")}))
